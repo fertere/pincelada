@@ -29,7 +29,8 @@ jobs:
           S1: ${{ secrets.KEYSTORE_BASE64 }}
           S2: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          A=$(printf '%s' "$S1" | tr -d ' \r\n\t')
+          # Remove espaços e qualquer sobra copiada junto (ex.: linhas de "====").
+          A=$(printf '%s' "$S1" | tr -cd 'A-Za-z0-9+/')
           B=$(printf '%s' "$S2" | tr -d ' \r\n\t')
           echo "Tamanho KEYSTORE_BASE64: ${#A} caracteres (esperado ~3520)"
           echo "Tamanho KEYSTORE_PASSWORD: ${#B} caracteres (esperado 24)"
@@ -43,6 +44,7 @@ jobs:
             echo "ok=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          while [ $(( ${#A} % 4 )) -ne 0 ]; do A="$A="; done
           if ! printf '%s' "$A" | base64 -d > "$RUNNER_TEMP/pincelada.keystore" 2>/dev/null; then
             echo "::error::KEYSTORE_BASE64 está incompleto ou com caracteres a mais. Cole de novo a linha longa inteira."
             exit 1
