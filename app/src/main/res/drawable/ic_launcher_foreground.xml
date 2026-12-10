@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Frasco de esmalte -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- tampa -->
+    <path
+        android:fillColor="#2E2A2B"
+        android:pathData="M49,26h10a2,2 0,0 1,2 2v21h-14v-21a2,2 0,0 1,2 -2z" />
+    <!-- gargalo -->
+    <path
+        android:fillColor="#F3E8E2"
+        android:pathData="M45,49h18v7h-18z" />
+    <!-- frasco -->
+    <path
+        android:fillColor="#F3E8E2"
+        android:pathData="M42,56h24a8,8 0,0 1,8 8v16a8,8 0,0 1,-8 8h-24a8,8 0,0 1,-8 -8v-16a8,8 0,0 1,8 -8z" />
+    <!-- esmalte -->
+    <path
+        android:fillColor="#8E4457"
+        android:pathData="M43,63h22a5,5 0,0 1,5 5v10a5,5 0,0 1,-5 5h-22a5,5 0,0 1,-5 -5v-10a5,5 0,0 1,5 -5z" />
+    <!-- brilho -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.55"
+        android:pathData="M42,66h3v12h-3z" />
+</vector>
