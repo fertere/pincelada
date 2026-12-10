@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -26,21 +26,34 @@ jobs:
       - name: Preparar chave de assinatura
         id: chave
         env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          S1: ${{ secrets.KEYSTORE_BASE64 }}
+          S2: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            printf '%s' "$KEYSTORE_BASE64" | tr -d ' \r\n\t' | base64 -d > "$RUNNER_TEMP/pincelada.keystore"
-            echo "Tamanho da chave: $(wc -c < "$RUNNER_TEMP/pincelada.keystore") bytes (esperado: 2638)"
-            echo "PINCELADA_KEYSTORE=$RUNNER_TEMP/pincelada.keystore" >> "$GITHUB_ENV"
-            echo "ok=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning::Segredo KEYSTORE_BASE64 não configurado: o APK de teste não será publicado."
-            echo "ok=false" >> "$GITHUB_OUTPUT"
+          A=$(printf '%s' "$S1" | tr -d ' \r\n\t')
+          B=$(printf '%s' "$S2" | tr -d ' \r\n\t')
+          echo "Tamanho KEYSTORE_BASE64: ${#A} caracteres (esperado ~3520)"
+          echo "Tamanho KEYSTORE_PASSWORD: ${#B} caracteres (esperado 24)"
+          # Se os dois segredos foram colados trocados, desfaz a troca.
+          if [ ${#A} -lt 200 ] && [ ${#B} -gt 200 ]; then
+            echo "Segredos estavam trocados; corrigindo."
+            T="$A"; A="$B"; B="$T"
           fi
+          if [ -z "$A" ] || [ -z "$B" ]; then
+            echo "::warning::Segredos não configurados: o APK não será publicado."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! printf '%s' "$A" | base64 -d > "$RUNNER_TEMP/pincelada.keystore" 2>/dev/null; then
+            echo "::error::KEYSTORE_BASE64 está incompleto ou com caracteres a mais. Cole de novo a linha longa inteira."
+            exit 1
+          fi
+          echo "Chave: $(wc -c < "$RUNNER_TEMP/pincelada.keystore") bytes (esperado 2638)"
+          echo "PINCELADA_KEYSTORE=$RUNNER_TEMP/pincelada.keystore" >> "$GITHUB_ENV"
+          echo "PINCELADA_KEYSTORE_PASSWORD=$B" >> "$GITHUB_ENV"
+          echo "::add-mask::$B"
+          echo "ok=true" >> "$GITHUB_OUTPUT"
 
       - name: Compilar APK
-        env:
-          PINCELADA_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: gradle assembleRelease --no-daemon --stacktrace
 
       - name: Renomear APK
