@@ -141,6 +141,25 @@ fun TelaConfig(d: AppData, nav: Nav, acoes: Acoes) {
             }
             BotaoContorno("Marcar uma folga", { novaFolga = true }, Modifier.fillMaxWidth(), icone = Icons.Filled.Add)
 
+            // ---------- Mensagens para clientes ----------
+            Secao("Mensagens para as clientes")
+            Cartao(cor = Cores.VerdeClaro, borda = Cores.VerdeClaro, onClick = { nav.ir(br.com.pincelada.Rota.Mensagens) }) {
+                Text("📲 Lembretes no WhatsApp", style = MaterialTheme.typography.titleMedium, color = Cores.Verde)
+                Text(
+                    buildString {
+                        append("1 dia antes: ${if (d.config.enviarVespera) "ligado" else "desligado"}")
+                        append(" · 1 hora antes: ${if (d.config.enviarUmaHora) "ligado" else "desligado"}")
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    if (d.config.endereco.isBlank()) "Endereço ainda não cadastrado" else "Endereço cadastrado ✓",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Cores.TextoSuave,
+                )
+                Text("Toque para personalizar as mensagens", style = MaterialTheme.typography.labelMedium, color = Cores.RoseEscuro)
+            }
+
             // ---------- Avisos ----------
             Secao("Avisos")
             if (!notifOk) {

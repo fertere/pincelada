@@ -64,6 +64,7 @@ sealed interface Rota {
     data class VerCliente(val id: Long) : Rota
     data class EditarCliente(val id: Long?) : Rota
     data object Configuracoes : Rota
+    data object Mensagens : Rota
 }
 
 class Nav(val ir: (Rota) -> Unit, val voltar: () -> Unit)
@@ -200,6 +201,7 @@ fun App() {
                 is Rota.VerCliente -> key(r) { TelaCliente(d, r.id, nav, acoes) }
                 is Rota.EditarCliente -> key(r) { TelaEditarCliente(d, r.id, nav, acoes) }
                 Rota.Configuracoes -> TelaConfig(d, nav, acoes)
+                Rota.Mensagens -> TelaMensagens(d, nav, acoes)
             }
         }
     }

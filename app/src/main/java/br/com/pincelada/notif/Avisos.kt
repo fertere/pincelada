@@ -24,7 +24,9 @@ import br.com.pincelada.data.duracaoTexto
 import br.com.pincelada.data.hora
 import br.com.pincelada.data.moeda
 import br.com.pincelada.data.numeroWhatsApp
-import br.com.pincelada.data.mensagemConfirmacao
+import br.com.pincelada.data.mensagemUmaHora
+import br.com.pincelada.data.mensagemVespera
+import br.com.pincelada.data.primeiroNome
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -32,6 +34,7 @@ import java.time.ZoneId
 object Avisos {
     const val CANAL_LEMBRETE = "lembretes"
     const val CANAL_RESUMO = "resumo"
+    const val CANAL_CLIENTES = "mensagens_clientes"
     const val CANAL_COMOFOI = "comofoi"
 
     const val EXTRA_TIPO = "tipo"
@@ -39,6 +42,8 @@ object Avisos {
     const val TIPO_LEMBRETE = 1
     const val TIPO_COMOFOI = 2
     const val TIPO_RESUMO = 3
+    const val TIPO_WPP_VESPERA = 4
+    const val TIPO_WPP_UMA_HORA = 5
 
     const val ACAO_PAGO = "br.com.pincelada.ACAO_PAGO"
     const val ACAO_FIADO = "br.com.pincelada.ACAO_FIADO"
@@ -48,8 +53,10 @@ object Avisos {
     private const val CODIGO_RESUMO = 1
     private const val CODIGO_TESTE = 2
 
-    fun codigoLembrete(id: Long) = (id * 2).toInt()
-    fun codigoComoFoi(id: Long) = (id * 2 + 1).toInt()
+    fun codigoLembrete(id: Long) = (id * 4).toInt()
+    fun codigoComoFoi(id: Long) = (id * 4 + 1).toInt()
+    fun codigoWppVespera(id: Long) = (id * 4 + 2).toInt()
+    fun codigoWppUmaHora(id: Long) = (id * 4 + 3).toInt()
 
     fun criarCanais(ctx: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -68,6 +75,12 @@ object Avisos {
         nm.createNotificationChannel(
             NotificationChannel(CANAL_RESUMO, "Resumo do dia", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "Resumo da agenda pela manhã"
+            }
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CANAL_CLIENTES, "Mensagens para clientes", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Lembra de enviar a mensagem de WhatsApp 24h e 1h antes"
+                enableVibration(true)
             }
         )
     }
@@ -113,6 +126,22 @@ object Avisos {
                     novos += codigoLembrete(a.id).toString()
                 }
             }
+            val temTelefone = d.cliente(a.clienteId)?.telefone?.let { numeroWhatsApp(it) } != null
+            if (temTelefone && d.config.enviarVespera) {
+                val t = inicio - 24 * 3600_000L
+                if (t > agora) {
+                    agendar(ctx, am, codigoWppVespera(a.id), t, TIPO_WPP_VESPERA, a.id)
+                    novos += codigoWppVespera(a.id).toString()
+                }
+            }
+            // Se o lembrete dela já é 1h antes, a mensagem vai junto nele (evita 2 avisos no mesmo minuto).
+            if (temTelefone && d.config.enviarUmaHora && d.config.lembreteMin != 60) {
+                val t = inicio - 3600_000L
+                if (t > agora) {
+                    agendar(ctx, am, codigoWppUmaHora(a.id), t, TIPO_WPP_UMA_HORA, a.id)
+                    novos += codigoWppUmaHora(a.id).toString()
+                }
+            }
             if (d.config.comoFoi) {
                 val t = inicio + a.duracaoMin * 60_000L
                 if (t > agora) {
@@ -156,10 +185,16 @@ object Avisos {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
 
-    fun intentWhatsApp(telefone: String, mensagem: String): Intent? {
+    /** Abre a conversa da cliente com a mensagem pronta (WhatsApp normal ou Business). */
+    fun intentWhatsApp(ctx: Context, telefone: String, mensagem: String): Intent? {
         val numero = numeroWhatsApp(telefone) ?: return null
-        return Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$numero?text=${Uri.encode(mensagem)}"))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val uri = Uri.parse("https://api.whatsapp.com/send?phone=$numero&text=${Uri.encode(mensagem)}")
+        val base = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        for (pacote in listOf("com.whatsapp", "com.whatsapp.w4b")) {
+            val instalado = runCatching { ctx.packageManager.getPackageInfo(pacote, 0) }.isSuccess
+            if (instalado) return Intent(base).setPackage(pacote)
+        }
+        return base
     }
 
     private fun base(ctx: Context, canal: String) = NotificationCompat.Builder(ctx, canal)
@@ -194,14 +229,39 @@ object Avisos {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
         if (c != null && c.telefone.isNotBlank()) {
-            intentWhatsApp(c.telefone, mensagemConfirmacao(c, a))?.let { wi ->
+            intentWhatsApp(ctx, c.telefone, mensagemUmaHora(Store.data.value, c, a))?.let { wi ->
                 b.addAction(
-                    0, "Mensagem no WhatsApp",
+                    0, "📲 Enviar lembrete à cliente",
                     PendingIntent.getActivity(ctx, codigo, wi, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
                 )
             }
         }
         b.addAction(0, "Ver agenda", abrirApp(ctx))
+        publicar(ctx, codigo, b.build())
+    }
+
+    fun mostrarMensagemCliente(ctx: Context, a: Atendimento, c: Cliente, vespera: Boolean) {
+        val d = Store.data.value
+        val texto = if (vespera) mensagemVespera(d, c, a) else mensagemUmaHora(d, c, a)
+        val wi = intentWhatsApp(ctx, c.telefone, texto) ?: return
+        val codigo = if (vespera) codigoWppVespera(a.id) else codigoWppUmaHora(a.id)
+        val abrir = PendingIntent.getActivity(
+            ctx, codigo, wi, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val quandoTxt = if (vespera) "amanhã" else "daqui a 1 hora"
+        val b = base(ctx, CANAL_CLIENTES)
+            .setContentTitle("📲 Enviar lembrete para ${primeiroNome(c.nome)}")
+            .setContentText("${a.procedimento} $quandoTxt, às ${hora(a.inicioMin)}. Toque para abrir o WhatsApp.")
+            .setStyle(
+                NotificationCompat.BigTextStyle().bigText(
+                    "Toque para abrir o WhatsApp com a mensagem pronta. É só apertar enviar.\n\n“$texto”"
+                )
+            )
+            .setSubText(if (vespera) "Lembrete de véspera" else "Lembrete de 1 hora")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setContentIntent(abrir)
+            .addAction(0, "Abrir WhatsApp", abrir)
         publicar(ctx, codigo, b.build())
     }
 
@@ -286,6 +346,12 @@ class AlarmeReceiver : BroadcastReceiver() {
                 val a = d.atendimento(id) ?: return
                 if (a.status != Status.MARCADA) return
                 Avisos.mostrarComoFoi(ctx, a, d.cliente(a.clienteId))
+            }
+            Avisos.TIPO_WPP_VESPERA, Avisos.TIPO_WPP_UMA_HORA -> {
+                val a = d.atendimento(id) ?: return
+                if (a.status != Status.MARCADA) return
+                val c = d.cliente(a.clienteId) ?: return
+                Avisos.mostrarMensagemCliente(ctx, a, c, intent.getIntExtra(Avisos.EXTRA_TIPO, 0) == Avisos.TIPO_WPP_VESPERA)
             }
             Avisos.TIPO_RESUMO -> {
                 Avisos.mostrarResumo(ctx)

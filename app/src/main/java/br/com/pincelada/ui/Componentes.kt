@@ -300,7 +300,7 @@ fun DialogoConfirmar(
 }
 
 fun abrirWhatsApp(ctx: Context, telefone: String, mensagem: String) {
-    val i = Avisos.intentWhatsApp(telefone, mensagem)
+    val i = Avisos.intentWhatsApp(ctx, telefone, mensagem)
     if (i == null) {
         Toast.makeText(ctx, "Telefone inválido. Use DDD + número.", Toast.LENGTH_LONG).show()
         return

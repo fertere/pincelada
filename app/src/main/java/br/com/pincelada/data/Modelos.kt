@@ -70,7 +70,22 @@ data class Config(
     val comoFoi: Boolean = true,
     val ultimoBackup: Long = 0L,
     val folgas: List<String> = emptyList(),
+    // Mensagens para as clientes no WhatsApp
+    val enviarVespera: Boolean = true,
+    val enviarUmaHora: Boolean = true,
+    val msgVespera: String = MSG_VESPERA_PADRAO,
+    val msgUmaHora: String = MSG_UMA_HORA_PADRAO,
+    val endereco: String = "",
 )
+
+const val MSG_VESPERA_PADRAO =
+    "Oi, {nome}! 💅 Passando para lembrar do seu horário de {procedimento} {dia}, às {hora}.\n" +
+        "Endereço: {endereco}\n" +
+        "Posso confirmar?"
+
+const val MSG_UMA_HORA_PADRAO =
+    "Oi, {nome}! Te espero daqui a pouco, às {hora}, para o seu {procedimento}. 💅\n" +
+        "Endereço: {endereco}"
 
 val procedimentosPadrao = listOf(
     Procedimento(1, "Manicure", 3000, 40),

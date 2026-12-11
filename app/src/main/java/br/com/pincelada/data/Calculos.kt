@@ -84,6 +84,47 @@ fun mensagemConfirmacao(c: Cliente, a: Atendimento): String {
         "$quandoTxt às ${hora(a.inicioMin)}. Até lá! 💅"
 }
 
+/** Etiquetas que podem ser usadas nas mensagens. Par (etiqueta, nome mostrado no botão). */
+val etiquetasMensagem = listOf(
+    "{nome}" to "Nome",
+    "{dia}" to "Dia",
+    "{hora}" to "Hora",
+    "{procedimento}" to "Procedimento",
+    "{valor}" to "Valor",
+    "{endereco}" to "Endereço",
+)
+
+/**
+ * Monta a mensagem trocando as etiquetas pelos dados do atendimento.
+ * Se o endereço não estiver cadastrado, a linha que tem {endereco} é removida.
+ */
+fun montarMensagem(modelo: String, c: Cliente, a: Atendimento, endereco: String, hoje: LocalDate = LocalDate.now()): String {
+    val dia = LocalDate.parse(a.data)
+    val q = quando(dia, hoje)
+    val diaTxt = when (q) {
+        "hoje", "amanhã" -> "$q (${dataCurta(dia)})"
+        else -> "no dia ${dataCurta(dia)}"
+    }
+    var texto = modelo
+    if (endereco.isBlank()) {
+        texto = texto.lines().filterNot { it.contains("{endereco}") }.joinToString("\n")
+    }
+    return texto
+        .replace("{nome}", primeiroNome(c.nome))
+        .replace("{dia}", diaTxt)
+        .replace("{hora}", hora(a.inicioMin))
+        .replace("{procedimento}", a.procedimento)
+        .replace("{valor}", moeda(a.valorCentavos))
+        .replace("{endereco}", endereco.trim())
+        .trim()
+}
+
+fun mensagemVespera(d: AppData, c: Cliente, a: Atendimento) =
+    montarMensagem(d.config.msgVespera, c, a, d.config.endereco)
+
+fun mensagemUmaHora(d: AppData, c: Cliente, a: Atendimento) =
+    montarMensagem(d.config.msgUmaHora, c, a, d.config.endereco)
+
 fun mensagemSaudade(c: Cliente): String =
     "Oi, ${primeiroNome(c.nome)}! Tudo bem? Faz um tempinho que você não vem fazer as unhas. " +
         "Tenho horários livres essa semana, quer que eu reserve um para você? 💅"
