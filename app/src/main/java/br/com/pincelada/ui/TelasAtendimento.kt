@@ -352,7 +352,7 @@ fun TelaAtendimento(d: AppData, id: Long, nav: Nav, acoes: Acoes) {
 
             Secao("Mais opções")
             if (c != null && c.telefone.isNotBlank() && a.status == Status.MARCADA) {
-                BotaoContorno("💬  Enviar lembrete no WhatsApp", { abrirWhatsApp(ctx, c.telefone, mensagemVespera(d, c, a)) }, Modifier.fillMaxWidth(), cor = Cores.Verde)
+                BotaoContorno("💬  Enviar lembrete no WhatsApp", { abrirMensagemCliente(ctx, d, c, a) }, Modifier.fillMaxWidth(), cor = Cores.Verde)
             }
             BotaoContorno("Mudar dia, horário ou valor", { nav.ir(Rota.EditarAtendimento(a.id, null, null)) }, Modifier.fillMaxWidth(), icone = Icons.Filled.Edit)
             if (c != null) {

@@ -14,6 +14,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import br.com.pincelada.MainActivity
 import br.com.pincelada.R
+import br.com.pincelada.data.AppData
 import br.com.pincelada.data.Atendimento
 import br.com.pincelada.data.Cliente
 import br.com.pincelada.data.Pagamento
@@ -185,16 +186,41 @@ object Avisos {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
 
+    private fun pacoteWhatsApp(ctx: Context): String? =
+        listOf("com.whatsapp", "com.whatsapp.w4b").firstOrNull { p ->
+            runCatching { ctx.packageManager.getPackageInfo(p, 0) }.isSuccess
+        }
+
+    fun arquivoImagem(ctx: Context, nome: String): java.io.File? =
+        if (nome.isBlank()) null else java.io.File(java.io.File(ctx.filesDir, "imagens"), nome).takeIf { it.exists() }
+
+    /**
+     * Mensagem para a cliente: só texto, só imagem, ou imagem com legenda.
+     * Com imagem, usa o "compartilhar" do Android direcionado à conversa da cliente.
+     */
+    fun intentMensagemCliente(ctx: Context, d: AppData, c: Cliente, a: Atendimento, vespera: Boolean): Intent? {
+        val numero = numeroWhatsApp(c.telefone) ?: return null
+        val texto = if (vespera) mensagemVespera(d, c, a) else mensagemUmaHora(d, c, a)
+        val img = arquivoImagem(ctx, if (vespera) d.config.imgVespera else d.config.imgUmaHora)
+            ?: return if (texto.isBlank()) null else intentWhatsApp(ctx, c.telefone, texto)
+        val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", img)
+        val i = Intent(Intent.ACTION_SEND)
+            .setType("image/jpeg")
+            .putExtra(Intent.EXTRA_STREAM, uri)
+            .putExtra("jid", "$numero@s.whatsapp.net")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        i.clipData = android.content.ClipData.newRawUri("imagem", uri)
+        if (texto.isNotBlank()) i.putExtra(Intent.EXTRA_TEXT, texto)
+        pacoteWhatsApp(ctx)?.let { i.setPackage(it) }
+        return i
+    }
+
     /** Abre a conversa da cliente com a mensagem pronta (WhatsApp normal ou Business). */
     fun intentWhatsApp(ctx: Context, telefone: String, mensagem: String): Intent? {
         val numero = numeroWhatsApp(telefone) ?: return null
         val uri = Uri.parse("https://api.whatsapp.com/send?phone=$numero&text=${Uri.encode(mensagem)}")
         val base = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        for (pacote in listOf("com.whatsapp", "com.whatsapp.w4b")) {
-            val instalado = runCatching { ctx.packageManager.getPackageInfo(pacote, 0) }.isSuccess
-            if (instalado) return Intent(base).setPackage(pacote)
-        }
-        return base
+        return pacoteWhatsApp(ctx)?.let { Intent(base).setPackage(it) } ?: base
     }
 
     private fun base(ctx: Context, canal: String) = NotificationCompat.Builder(ctx, canal)
@@ -229,7 +255,7 @@ object Avisos {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
         if (c != null && c.telefone.isNotBlank()) {
-            intentWhatsApp(ctx, c.telefone, mensagemUmaHora(Store.data.value, c, a))?.let { wi ->
+            intentMensagemCliente(ctx, Store.data.value, c, a, vespera = false)?.let { wi ->
                 b.addAction(
                     0, "📲 Enviar lembrete à cliente",
                     PendingIntent.getActivity(ctx, codigo, wi, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -243,7 +269,8 @@ object Avisos {
     fun mostrarMensagemCliente(ctx: Context, a: Atendimento, c: Cliente, vespera: Boolean) {
         val d = Store.data.value
         val texto = if (vespera) mensagemVespera(d, c, a) else mensagemUmaHora(d, c, a)
-        val wi = intentWhatsApp(ctx, c.telefone, texto) ?: return
+        val temImagem = arquivoImagem(ctx, if (vespera) d.config.imgVespera else d.config.imgUmaHora) != null
+        val wi = intentMensagemCliente(ctx, d, c, a, vespera) ?: return
         val codigo = if (vespera) codigoWppVespera(a.id) else codigoWppUmaHora(a.id)
         val abrir = PendingIntent.getActivity(
             ctx, codigo, wi, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -254,7 +281,9 @@ object Avisos {
             .setContentText("${a.procedimento} $quandoTxt, às ${hora(a.inicioMin)}. Toque para abrir o WhatsApp.")
             .setStyle(
                 NotificationCompat.BigTextStyle().bigText(
-                    "Toque para abrir o WhatsApp com a mensagem pronta. É só apertar enviar.\n\n“$texto”"
+                    "Toque para abrir o WhatsApp com a mensagem pronta. É só apertar enviar." +
+                        (if (temImagem) "\n🖼️ Com imagem." else "") +
+                        (if (texto.isNotBlank()) "\n\n“$texto”" else "")
                 )
             )
             .setSubText(if (vespera) "Lembrete de véspera" else "Lembrete de 1 hora")

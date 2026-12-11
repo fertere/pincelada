@@ -76,6 +76,8 @@ data class Config(
     val msgVespera: String = MSG_VESPERA_PADRAO,
     val msgUmaHora: String = MSG_UMA_HORA_PADRAO,
     val endereco: String = "",
+    val imgVespera: String = "",   // nome do arquivo em files/imagens (vazio = sem imagem)
+    val imgUmaHora: String = "",
 )
 
 const val MSG_VESPERA_PADRAO =

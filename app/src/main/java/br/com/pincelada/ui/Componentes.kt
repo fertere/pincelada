@@ -310,6 +310,17 @@ fun abrirWhatsApp(ctx: Context, telefone: String, mensagem: String) {
     }
 }
 
+fun abrirMensagemCliente(ctx: Context, d: AppData, c: Cliente, a: Atendimento) {
+    val i = Avisos.intentMensagemCliente(ctx, d, c, a, vespera = true)
+    if (i == null) {
+        Toast.makeText(ctx, "Confira o telefone da cliente (DDD + número).", Toast.LENGTH_LONG).show()
+        return
+    }
+    runCatching { ctx.startActivity(i) }.onFailure {
+        Toast.makeText(ctx, "Não consegui abrir o WhatsApp.", Toast.LENGTH_LONG).show()
+    }
+}
+
 fun ligar(ctx: Context, telefone: String) {
     runCatching {
         ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${telefone.filter { it.isDigit() }}")))
